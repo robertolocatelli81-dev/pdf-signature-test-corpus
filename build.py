@@ -79,6 +79,8 @@ def load_or_make_keys(new=False):
     kdir = HERE / "keys"
     if new:
         kdir.mkdir(exist_ok=True)
+        if any(kdir.glob("*.key.pem")):  # --new-keys would replace the original keys, the only ones that rebuild pdf/
+            sys.exit(f"build.py: {kdir} already holds keys; run --new-keys in a separate copy of the repository.")
     out = {}
     for name, kind in KEYS.items():
         p = kdir / f"{name}.key.pem"

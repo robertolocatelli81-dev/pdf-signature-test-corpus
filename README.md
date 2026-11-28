@@ -105,11 +105,20 @@ separate copy of the repository:
 venv/bin/python build.py --new-keys --out /some/other/dir
 ```
 
-It writes new keys to `keys/` and new certificates to `certs/` of that copy and the PDFs to `--out`.
+It writes new keys to `keys/` and new certificates to `certs/` of that copy and the PDFs to `--out`. If `keys/`
+already holds keys, `--new-keys` stops instead of replacing them.
 All files except J01, K02 and L01 will differ from the published ones (new keys, new
 certificates, new signatures), so compare them with your own measurements, not with `EXPECTED.json`.
 J01, K02 and L01 do not depend on the keys and come out identical. The original keys are available
 on request.
+
+## Secrets
+
+The only secrets here are the synthetic test private keys, read by `build.py` from `keys/` (not published, no
+password). `tests/test_secrets.py` checks that no script takes any other secret (closed list of options, environment
+variables, programs run and URLs), that no published file contains a private key, and that a fresh build does not put
+its keys in stdout, stderr, the certificates, the PDFs or the error of a corrupt key file. Each check has a positive
+control. Run `python3 tests/test_secrets.py`; the build checks need pyHanko, so Python >= 3.10.
 
 ## Not covered
 
