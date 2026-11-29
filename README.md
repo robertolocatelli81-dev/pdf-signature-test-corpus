@@ -115,10 +115,12 @@ on request.
 ## Secrets
 
 The only secrets here are the synthetic test private keys, read by `build.py` from `keys/` (not published, no
-password). `tests/test_secrets.py` checks that no script takes any other secret (closed list of options, environment
-variables, programs run and URLs), that no published file contains a private key, and that a fresh build does not put
-its keys in stdout, stderr, the certificates, the PDFs or the error of a corrupt key file. Each check has a positive
-control. Run `python3 tests/test_secrets.py`; the build checks need pyHanko, so Python >= 3.10.
+password; `--new-keys` creates them with POSIX mode 0600). `tests/test_secrets.py` checks
+that no script takes any other secret (the options, environment variables, programs run and URLs counted on
+2026-11-28, pinned to the scripts' sha256: a changed script fails until its inputs are counted again), that no published
+file contains a private key, and that a fresh build does not put its keys in stdout, stderr, the certificates, the PDFs
+or the error of a corrupt key file. Each check has a positive control. Run `python3 tests/test_secrets.py`; the build
+checks need pyHanko, so Python >= 3.10.
 
 ## Not covered
 

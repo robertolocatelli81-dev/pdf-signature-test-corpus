@@ -90,9 +90,11 @@ def load_or_make_keys(new=False):
         if new:
             k = (rsa.generate_private_key(65537, 2048) if kind == "rsa"
                  else ec.generate_private_key(ec.SECP256R1()))
-            p.write_bytes(k.private_bytes(serialization.Encoding.PEM,
-                                          serialization.PrivateFormat.PKCS8,
-                                          serialization.NoEncryption()))
+            # O_EXCL: never over a file already there, whatever the check above saw; 0600: a private key is its owner's
+            fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                         serialization.NoEncryption()))
         out[name] = serialization.load_pem_private_key(p.read_bytes(), None)
     return out
 

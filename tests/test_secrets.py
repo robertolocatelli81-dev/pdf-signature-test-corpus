@@ -13,6 +13,7 @@ password option, a secret variable, a program with a password in argv and a URL 
     python3 tests/test_secrets.py
 """
 import base64
+import hashlib
 import os
 import re
 import shutil
@@ -117,6 +118,16 @@ SECRET_WORDS = re.compile(r"passw|passphrase|pkcs12|\.p12\b|\.pfx\b|getpass|\bin
                           r"authorization|System\.getenv|getProperty\(\"(?!java)", re.I)
 
 
+# sha256 of the scripts (name and text) as the census counted them. A changed, new or removed script fails Census
+# until its inputs are counted again and this value updated: the patterns of census() are the count of 2026-11-28,
+# they do not see every way an input could enter (os.system, sys.argv, sys.stdin, a URL without user info).
+CENSUS_AT = "6d2cb23216fd5e160cea40e7982b73237cb53ae8c8beedf97580000c7f8d13ac"
+
+
+def census_digest(texts):
+    return hashlib.sha256(b"".join(n.encode() + b"\0" + texts[n].encode("utf-8") + b"\0" for n in sorted(texts))).hexdigest()
+
+
 def census(texts):
     """Problems (empty = every input is one of the known, secret-free ones)."""
     bad = []
@@ -152,6 +163,10 @@ def read_scripts():
 class Census(unittest.TestCase):
     def test_every_input_is_known_and_secret_free(self):
         self.assertEqual(census(read_scripts()), [])
+
+    def test_the_census_is_of_these_scripts(self):
+        self.assertEqual(census_digest(read_scripts()), CENSUS_AT, "a script changed: count its inputs again (options, "
+                         "environment, programs, URLs, key files), then set CENSUS_AT to this value")
 
     def test_every_script_is_in_the_census(self):
         code = {p.relative_to(ROOT).as_posix() for p in published_files(ROOT)
@@ -261,6 +276,27 @@ class BuildCanary(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn(b"already", r.stderr)
         self.assertEqual({p.name: p.read_bytes() for p in (self.d / "keys").glob("*")}, before)
+
+    def test_one_existing_key_is_enough_to_stop(self):
+        (self.d / "keys").mkdir()
+        for name in ("alice.key.pem", "ecdsa.key.pem", "other.key.pem"):
+            with self.subTest(name=name):
+                p = self.d / "keys" / name
+                p.write_bytes(b"an original key")
+                r = self.run_build("--new-keys", "--no-measure", "--out", str(self.d / "out"))
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn(b"already", r.stderr)
+                self.assertEqual({q.name: q.read_bytes() for q in (self.d / "keys").glob("*")}, {name: b"an original key"})
+                p.unlink()
+
+    @unittest.skipUnless(os.name == "posix", "POSIX permission bits; on Windows a file takes the access list of its folder")
+    def test_new_key_files_are_the_owners_only(self):
+        old = os.umask(0)                 # the mode must come from build.py, not from the caller's umask
+        self.addCleanup(os.umask, old)
+        r = self.run_build("--new-keys", "--no-measure", "--out", str(self.d / "out"))
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        modes = {p.name: oct(p.stat().st_mode & 0o777) for p in (self.d / "keys").glob("*.key.pem")}
+        self.assertEqual((len(modes), set(modes.values())), (7, {"0o600"}), modes)
 
     def test_corrupt_key_error_does_not_print_the_key(self):
         self.assertEqual(self.run_build("--new-keys", "--no-measure", "--out", str(self.d / "out")).returncode, 0)
